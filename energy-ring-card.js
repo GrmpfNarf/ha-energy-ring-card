@@ -359,10 +359,10 @@ class EnergyRingCard extends HTMLElement {
       ha-card { padding: 12px; }
       .title { font-size: 1.1em; font-weight: 500; margin-bottom: 4px; }
       svg { width: 100%; height: auto; }
-      .label { font: 14px sans-serif; fill: var(--primary-text-color, #222); }
+      .label { font: 14px sans-serif; fill: var(--primary-text-color, #222); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .value { font: bold 17px sans-serif; fill: var(--primary-text-color, #222); }
       .room-value { font: bold 16px sans-serif; fill: var(--primary-text-color, #222); }
-      .sub { font: 13px sans-serif; fill: var(--secondary-text-color, #666); }
+      .sub { font: 13px sans-serif; fill: var(--secondary-text-color, #666); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .center-value { font: bold 20px sans-serif; fill: var(--primary-text-color, #222); }
       .line { stroke-linecap: round; fill: none; }
     `;
@@ -457,7 +457,7 @@ class EnergyRingCard extends HTMLElement {
         const px = side ? dx + Math.sign(cd) * (RAD.DEV_R + 23) : dx;
         let nameBase;
         let kwhY;
-        const nameLines = wrapLabel(dev.name || dev.entity);
+        const nameLines = wrapLabel(dev.name || dev.entity, 11);
         const LH = 14;
         const L = nameLines.length;
         if (side) {
@@ -516,6 +516,8 @@ class EnergyRingCard extends HTMLElement {
         const w = p ? p.v : null;
         const isW = !p || p.unit === "W";
         ref.val.textContent = p ? fmtPower(p.v, p.unit) : "–";
+        // Lange Werte (z. B. „11.00 kW“, „0.51 m³“) kleiner, damit sie in den Kreis passen
+        ref.val.style.fontSize = ref.val.textContent.length > 6 ? "13px" : "";
         if (isW && w !== null) {
           roomW += w;
           houseW += w;
