@@ -359,10 +359,10 @@ class EnergyRingCard extends HTMLElement {
       ha-card { padding: 12px; }
       .title { font-size: 1.1em; font-weight: 500; margin-bottom: 4px; }
       svg { width: 100%; height: auto; }
-      .label { font: 14px sans-serif; fill: var(--primary-text-color, #222); }
+      .label { font: 14px sans-serif; fill: var(--primary-text-color, #222); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .value { font: bold 17px sans-serif; fill: var(--primary-text-color, #222); }
       .room-value { font: bold 16px sans-serif; fill: var(--primary-text-color, #222); }
-      .sub { font: 13px sans-serif; fill: var(--secondary-text-color, #666); }
+      .sub { font: 13px sans-serif; fill: var(--secondary-text-color, #666); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .center-value { font: bold 20px sans-serif; fill: var(--primary-text-color, #222); }
       .line { stroke-linecap: round; fill: none; }
     `;
