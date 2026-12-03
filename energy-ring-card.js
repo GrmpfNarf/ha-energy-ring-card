@@ -145,7 +145,7 @@ function shuffled(arr) {
 // Geräte eines Raums so verteilen, dass sich die Kreise nicht berühren.
 // Polarkoordinaten relativ zum Raum: r (Abstand), t (Winkel gegen die Richtung a vom Haus aus).
 function layoutRoomDevices(rx, ry, a, nd, maxT) {
-  const MIN = 2 * RAD.DEV_R + 30;
+  const MIN = 2 * RAD.DEV_R + 60;
   const pts = [];
   for (let j = 0; j < nd; j++) {
     const t = nd === 1 ? 0 : -maxT * 0.6 + maxT * 1.2 * (j / (nd - 1));
