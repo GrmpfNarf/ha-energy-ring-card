@@ -516,6 +516,8 @@ class EnergyRingCard extends HTMLElement {
         const w = p ? p.v : null;
         const isW = !p || p.unit === "W";
         ref.val.textContent = p ? fmtPower(p.v, p.unit) : "–";
+        // Lange Werte (z. B. „11.00 kW“, „0.51 m³“) kleiner, damit sie in den Kreis passen
+        ref.val.style.fontSize = ref.val.textContent.length > 6 ? "13px" : "";
         if (isW && w !== null) {
           roomW += w;
           houseW += w;
