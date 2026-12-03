@@ -457,7 +457,7 @@ class EnergyRingCard extends HTMLElement {
         const px = side ? dx + Math.sign(cd) * (RAD.DEV_R + 23) : dx;
         let nameBase;
         let kwhY;
-        const nameLines = wrapLabel(dev.name || dev.entity);
+        const nameLines = wrapLabel(dev.name || dev.entity, 11);
         const LH = 14;
         const L = nameLines.length;
         if (side) {
