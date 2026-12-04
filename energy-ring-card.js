@@ -188,25 +188,32 @@ function layoutRoomDevices(rx, ry, a, nd, maxT) {
   return pts;
 }
 
-// Gerätenamen umbrechen: max. ~11 Zeichen je Zeile, lange Wörter mit Bindestrich trennen, max. 3 Zeilen
+// Gerätenamen umbrechen: Umbruch nur nach "-" (immer) und nach Leerzeichen (wenn die Zeile über max. Zeichen käme).
+// Wörter werden nie mitten im Wort getrennt, auch wenn sie länger als max sind. Max. 3 Zeilen.
 function wrapLabel(text, max = 13) {
+  // Tokens: [Text, Trenner davor] – Trenner ist " " nach Leerzeichen, "" nach einem "-"
+  const tokens = [];
+  text.split(" ").forEach((word, wi) => {
+    const parts = word.split(/(?<=-)/).filter((s) => s.length > 0);
+    parts.forEach((part, pi) => {
+      const sep = pi === 0 ? (wi === 0 ? "" : " ") : "";
+      tokens.push({ text: part, sep, hyphenBreak: pi > 0 });
+    });
+  });
   const lines = [];
   let cur = "";
-  for (let w of text.split(" ")) {
-    while (w.length > max) {
-      if (cur) {
-        lines.push(cur);
-        cur = "";
-      }
-      lines.push(w.slice(0, max - 1) + "-");
-      w = w.slice(max - 1);
-    }
-    const cand = cur ? `${cur} ${w}` : w;
-    if (cand.length <= max) {
-      cur = cand;
+  for (const t of tokens) {
+    if (cur === "") {
+      cur = t.text;
+    } else if (t.hyphenBreak) {
+      // Nach einem "-" immer umbrechen
+      lines.push(cur);
+      cur = t.text;
+    } else if ((cur + t.sep + t.text).length <= max) {
+      cur += t.sep + t.text;
     } else {
       lines.push(cur);
-      cur = w;
+      cur = t.text;
     }
   }
   if (cur) lines.push(cur);
