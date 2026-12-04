@@ -453,12 +453,12 @@ class EnergyRingCard extends HTMLElement {
         const val = el("text", { x: dx, y: dy + 10, "text-anchor": "middle", class: "value" }, "–");
         // Name und kWh außen; Reihenfolge abhängig von der Richtung (oben: Name oben, unten: Name nahe am Kreis)
         // Beschriftung: seitlich (|cos| >= 0.5) links/rechts am Kreisrand, sonst mittig oben/unten
-        const side = Math.abs(cd) >= 0.5;
+        const side = Math.abs(cd) >= 0.85;
         const anchor = side ? (cd > 0 ? "start" : "end") : "middle";
         const px = side ? dx + Math.sign(cd) * (RAD.DEV_R + 23) : dx;
         let nameBase;
         let kwhY;
-        const nameLines = wrapLabel(dev.name || dev.entity, 11);
+        const nameLines = wrapLabel(dev.name || dev.entity);
         const LH = 14;
         const L = nameLines.length;
         if (side) {
