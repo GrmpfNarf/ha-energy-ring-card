@@ -295,7 +295,10 @@ class EnergyRingCard extends HTMLElement {
   _allKwhIds() {
     const ids = [];
     for (const room of this._config.rooms) {
-      for (const dev of room.devices) if (dev.kwh_entity) ids.push(dev.kwh_entity);
+      for (const dev of room.devices) {
+        if (dev.kwh_entity) ids.push(dev.kwh_entity);
+        if (dev.cost_entity) ids.push(dev.cost_entity);
+      }
     }
     if (this._config.house?.kwh_entity) ids.push(this._config.house.kwh_entity);
     return [...new Set(ids)];
@@ -465,23 +468,29 @@ class EnergyRingCard extends HTMLElement {
         const px = side ? dx + Math.sign(cd) * (RAD.DEV_R + 23) : dx;
         let nameBase;
         let kwhY;
+        let costY;
         const nameLines = wrapLabel(dev.name || dev.entity);
         const LH = 14;
         const L = nameLines.length;
         if (side) {
           nameBase = dy - 2 - (L - 1) * LH;
           kwhY = dy + 14;
+          costY = kwhY + 14;
         } else if (sd < 0) {
-          kwhY = dy - RAD.DEV_R - 6;
-          nameBase = dy - RAD.DEV_R - 22 - (L - 1) * LH;
+          // oben: Kosten direkt über dem Kreis, kWh und Name eine Zeile höher
+          costY = dy - RAD.DEV_R - 6;
+          kwhY = costY - 14;
+          nameBase = kwhY - 16 - (L - 1) * LH;
         } else {
           nameBase = dy + RAD.DEV_R + 16;
           kwhY = nameBase + (L - 1) * LH + 16;
+          costY = kwhY + 14;
         }
         const nameX = side ? (cd > 0 ? px - 19 : px) : dx;
         const kwhX = side ? px : dx + 9;
         const name = multiText(nameLines, nameX, nameBase, LH, anchor, "label");
         const kwh = el("text", { x: kwhX, y: kwhY, "text-anchor": anchor, class: "sub" }, "");
+        const cost = el("text", { x: kwhX, y: costY, "text-anchor": anchor, class: "sub" }, "");
         const bolt = boltEl(0, 0);
         nodes.append(
           el("circle", { cx: dx, cy: dy, r: RAD.DEV_R, fill: "none", stroke: color, "stroke-width": 3 }),
@@ -489,9 +498,10 @@ class EnergyRingCard extends HTMLElement {
           val,
           name,
           kwh,
+          cost,
           bolt,
         );
-        return { cfg: dev, dline, dB, val, kwh, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
+        return { cfg: dev, dline, dB, val, kwh, cost, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
       });
 
       return { room, rline, rB, roomVal, roomKwh, devices };
@@ -539,6 +549,8 @@ class EnergyRingCard extends HTMLElement {
         const kv = this._periodKwh(hass, ref.cfg.kwh_entity);
         const ku = this._kwhUnit(hass, ref.cfg.kwh_entity);
         ref.kwh.textContent = kwhText(kv, ku);
+        const cv = this._periodKwh(hass, ref.cfg.cost_entity);
+        ref.cost.textContent = cv === null ? "" : `€ ${cv.toFixed(2)}`;
         if (kv !== null && ku === "kWh") roomK = (roomK ?? 0) + kv;
         else if (kv !== null) {
           roomKOther = (roomKOther ?? 0) + kv;
