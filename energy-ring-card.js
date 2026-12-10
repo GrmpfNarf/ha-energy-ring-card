@@ -109,6 +109,13 @@ function boltEl(x, y) {
   }));
   return g;
 }
+// Euro-Zeichen (MDI currency-eur) vor dem Kostenwert, schwarz/Theme-Farbe wie der Blitz
+const EUR_D = "M15 18.5C12.5 18.5 10.32 17.08 9.24 15H15L16 13H8.58C8.53 12.67 8.5 12.34 8.5 12S8.53 11.33 8.58 11H15L16 9H9.24C10.32 6.92 12.5 5.5 15 5.5C16.61 5.5 18.09 6.09 19.23 7.07L21 5.3C19.41 3.87 17.3 3 15 3C11.08 3 7.76 5.5 6.5 9H3L2 11H6.06C6 11.33 6 11.66 6 12S6 12.67 6.06 13H3L2 15H6.5C7.76 18.5 11.08 21 15 21C17.31 21 19.41 20.13 21 18.7L19.22 16.93C18.09 17.91 16.62 18.5 15 18.5Z";
+function eurEl() {
+  const g = el("g", { style: "display:none" });
+  g.append(el("path", { d: EUR_D, style: "fill: var(--primary-text-color, #000);" }));
+  return g;
+}
 // Für Gas (m³) statt des Blitzes: Flamme aus der Icon-Tabelle
 const FIRE_D = ICON_PATHS["mdi:fire"];
 
@@ -464,7 +471,9 @@ class EnergyRingCard extends HTMLElement {
         // Name und kWh außen; Reihenfolge abhängig von der Richtung (oben: Name oben, unten: Name nahe am Kreis)
         // Beschriftung: seitlich (|cos| >= 0.5) links/rechts am Kreisrand, sonst mittig oben/unten
         const side = Math.abs(cd) >= 0.85;
-        const anchor = side ? (cd > 0 ? "start" : "end") : "middle";
+        // Links vom Kreis: Block linksbündig (start), Position wird in _updateRadial anhand der Breite gesetzt
+        const leftSide = side && cd < 0;
+        const anchor = side ? "start" : "middle";
         const px = side ? dx + Math.sign(cd) * (RAD.DEV_R + 23) : dx;
         let nameBase;
         let kwhY;
@@ -491,6 +500,7 @@ class EnergyRingCard extends HTMLElement {
         const name = multiText(nameLines, nameX, nameBase, LH, anchor, "label");
         const kwh = el("text", { x: kwhX, y: kwhY, "text-anchor": anchor, class: "sub" }, "");
         const cost = el("text", { x: kwhX, y: costY, "text-anchor": anchor, class: "sub" }, "");
+        const costIcon = eurEl();
         const bolt = boltEl(0, 0);
         nodes.append(
           el("circle", { cx: dx, cy: dy, r: RAD.DEV_R, fill: "none", stroke: color, "stroke-width": 3 }),
@@ -500,8 +510,9 @@ class EnergyRingCard extends HTMLElement {
           kwh,
           cost,
           bolt,
+          costIcon,
         );
-        return { cfg: dev, dline, dB, val, kwh, cost, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
+        return { cfg: dev, dline, dB, val, kwh, cost, costIcon, costY, nameEl: name, leftSide, px, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
       });
 
       return { room, rline, rB, roomVal, roomKwh, devices };
@@ -550,7 +561,26 @@ class EnergyRingCard extends HTMLElement {
         const ku = this._kwhUnit(hass, ref.cfg.kwh_entity);
         ref.kwh.textContent = kwhText(kv, ku);
         const cv = this._periodKwh(hass, ref.cfg.cost_entity);
-        ref.cost.textContent = cv === null ? "" : `€ ${cv.toFixed(2)}`;
+        ref.cost.textContent = cv === null ? "" : cv.toFixed(2);
+        const hasCost = ref.cost.textContent !== "";
+        ref.costIcon.style.display = hasCost ? "" : "none";
+        if (ref.leftSide) {
+          // Linksbündig: alle Zeilen beginnen am selben x, die Blockbreite bestimmt die Startposition
+          const tspans = [...ref.nameEl.querySelectorAll("tspan")];
+          const wN = Math.max(...tspans.map((t) => t.getComputedTextLength()));
+          const wK = ref.kwh.getComputedTextLength();
+          const wC = hasCost ? ref.cost.getComputedTextLength() : 0;
+          const x0 = ref.px - Math.max(wN, wK, wC);
+          tspans.forEach((t) => t.setAttribute("x", x0));
+          ref.kwh.setAttribute("x", x0);
+          ref.cost.setAttribute("x", x0);
+          ref.kx = x0;
+        }
+        if (hasCost) {
+          const wC = ref.cost.getComputedTextLength();
+          const ebx = ref.anchor === "start" ? ref.kx - 12 : ref.anchor === "end" ? ref.kx - wC - 12 : ref.kx - wC / 2 - 12;
+          ref.costIcon.setAttribute("transform", `translate(${ebx - 7.2}, ${ref.costY - 4 - 7.2}) scale(0.6)`);
+        }
         if (kv !== null && ku === "kWh") roomK = (roomK ?? 0) + kv;
         else if (kv !== null) {
           roomKOther = (roomKOther ?? 0) + kv;
