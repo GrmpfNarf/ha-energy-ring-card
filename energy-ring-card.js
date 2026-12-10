@@ -471,9 +471,11 @@ class EnergyRingCard extends HTMLElement {
         // Name und kWh außen; Reihenfolge abhängig von der Richtung (oben: Name oben, unten: Name nahe am Kreis)
         // Beschriftung: seitlich (|cos| >= 0.5) links/rechts am Kreisrand, sonst mittig oben/unten
         const side = Math.abs(cd) >= 0.85;
-        // Links vom Kreis: Block linksbündig (start), Position wird in _updateRadial anhand der Breite gesetzt
+        // Alle Labels linksbündig (start); die Startposition setzt _updateRadial anhand der Blockbreite:
+        // links vom Kreis: rechte Kante am Kreis; oben/unten/rechts: Block mittig über dem Kreis
         const leftSide = side && cd < 0;
-        const anchor = side ? "start" : "middle";
+        const anchor = "start";
+        const blockX = leftSide ? (W) => px - W : side ? null : (W) => dx - W / 2;
         const px = side ? dx + Math.sign(cd) * (RAD.DEV_R + 23) : dx;
         let nameBase;
         let kwhY;
@@ -512,7 +514,7 @@ class EnergyRingCard extends HTMLElement {
           bolt,
           costIcon,
         );
-        return { cfg: dev, dline, dB, val, kwh, cost, costIcon, costY, nameEl: name, leftSide, px, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
+        return { cfg: dev, dline, dB, val, kwh, cost, costIcon, costY, nameEl: name, blockX, px, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
       });
 
       return { room, rline, rB, roomVal, roomKwh, devices };
@@ -564,13 +566,13 @@ class EnergyRingCard extends HTMLElement {
         ref.cost.textContent = cv === null ? "" : cv.toFixed(2);
         const hasCost = ref.cost.textContent !== "";
         ref.costIcon.style.display = hasCost ? "" : "none";
-        if (ref.leftSide) {
+        if (ref.blockX) {
           // Linksbündig: alle Zeilen beginnen am selben x, die Blockbreite bestimmt die Startposition
           const tspans = [...ref.nameEl.querySelectorAll("tspan")];
           const wN = Math.max(...tspans.map((t) => t.getComputedTextLength()));
           const wK = ref.kwh.getComputedTextLength();
           const wC = hasCost ? ref.cost.getComputedTextLength() : 0;
-          const x0 = ref.px - Math.max(wN, wK, wC);
+          const x0 = ref.blockX(Math.max(wN, wK, wC));
           tspans.forEach((t) => t.setAttribute("x", x0));
           ref.kwh.setAttribute("x", x0);
           ref.cost.setAttribute("x", x0);
