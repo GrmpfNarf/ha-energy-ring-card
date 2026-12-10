@@ -569,14 +569,17 @@ class EnergyRingCard extends HTMLElement {
         if (ref.blockX) {
           // Linksbündig: alle Zeilen beginnen am selben x, die Blockbreite bestimmt die Startposition
           const tspans = [...ref.nameEl.querySelectorAll("tspan")];
+          // Blitz/€ stehen vor der kWh- bzw. Kostenzeile und zählen nur, wenn die Zeile sichtbar ist
+          const ICON = 19;
+          const hasKwh = ref.kwh.textContent !== "";
           const wN = Math.max(...tspans.map((t) => t.getComputedTextLength()));
-          const wK = ref.kwh.getComputedTextLength();
-          const wC = hasCost ? ref.cost.getComputedTextLength() : 0;
+          const wK = hasKwh ? ref.kwh.getComputedTextLength() + ICON : 0;
+          const wC = hasCost ? ref.cost.getComputedTextLength() + ICON : 0;
           const x0 = ref.blockX(Math.max(wN, wK, wC));
           tspans.forEach((t) => t.setAttribute("x", x0));
-          ref.kwh.setAttribute("x", x0);
-          ref.cost.setAttribute("x", x0);
-          ref.kx = x0;
+          ref.kwh.setAttribute("x", x0 + ICON);
+          ref.cost.setAttribute("x", x0 + ICON);
+          ref.kx = x0 + ICON;
         }
         if (hasCost) {
           const wC = ref.cost.getComputedTextLength();
