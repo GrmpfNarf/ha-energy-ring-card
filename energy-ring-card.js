@@ -247,18 +247,28 @@ function multiText(lines, x, y0, lh, anchor, cls) {
 // Radiale Ansicht (Haus -> Räume -> Geräte)
 const RAD = { V: 1200, C: 600, HOUSE_R: 84, ROOM_DIST: 300, ROOM_R: 64, DEV_DIST: 124, DEV_R: 30 };
 
-// Zwei Blasen, die entlang eines Pfads (id) laufen
-function makeBubbles(pid, color) {
-  const group = el("g", { style: "display:none" });
-  const motions = [0].map((k) => {
-    const c = el("circle", { r: 3.5, fill: color });
-    const m = el("animateMotion", { dur: "2.5s", repeatCount: "indefinite", begin: `${-k * 1.25}s` });
-    m.append(el("mpath", { href: `#${pid}` }));
-    c.append(m);
-    group.append(c);
-    return m;
-  });
-  return { group, motions };
+// Blase als HTML-Element in einer Overlay-Ebene über dem SVG: Bewegung per CSS-transform (GPU/Compositor),
+// das SVG wird dabei nicht neu gezeichnet. Start- und Endpunkt in SVG-Koordinaten (viewBox RAD.V).
+function makeHtmlBubble(overlay, ax, ay, bx, by, color) {
+  const bub = document.createElement("div");
+  bub.className = "bub";
+  bub.style.setProperty("--tx", `${(((bx - ax) / RAD.V) * 100).toFixed(3)}%`);
+  bub.style.setProperty("--ty", `${(((by - ay) / RAD.V) * 100).toFixed(3)}%`);
+  bub.style.animationDuration = "2.5s";
+  bub.style.display = "none";
+  const dot = document.createElement("div");
+  dot.className = "dot";
+  dot.style.left = `${((ax / RAD.V) * 100).toFixed(3)}%`;
+  dot.style.top = `${((ay / RAD.V) * 100).toFixed(3)}%`;
+  dot.style.background = color;
+  bub.append(dot);
+  overlay.append(bub);
+  return {
+    group: bub,
+    setDur(dur) {
+      bub.style.animationDuration = `${dur}s`;
+    },
+  };
 }
 
 class EnergyRingCard extends HTMLElement {
@@ -408,6 +418,11 @@ class EnergyRingCard extends HTMLElement {
       .sub { font: 13px sans-serif; fill: var(--secondary-text-color, #666); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .center-value { font: bold 20px sans-serif; fill: var(--primary-text-color, #222); }
       .line { stroke-linecap: round; fill: none; }
+      .wrap { position: relative; }
+      .overlay { position: absolute; inset: 0; pointer-events: none; }
+      .bub { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; animation: eflow var(--dur, 2.5s) linear infinite; }
+      .dot { position: absolute; width: 0.6%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+      @keyframes eflow { from { transform: translate(0, 0); } to { transform: translate(var(--tx), var(--ty)); } }
     `;
 
     const card = document.createElement("ha-card");
@@ -421,6 +436,11 @@ class EnergyRingCard extends HTMLElement {
     const lines = el("g");
     const nodes = el("g");
     svg.append(lines, nodes);
+    const overlay = document.createElement("div");
+    overlay.className = "overlay";
+    const wrap = document.createElement("div");
+    wrap.className = "wrap";
+    wrap.append(svg, overlay);
 
     // Haus in der Mitte: Summe aller W-Geräte und Tageszähler
     const houseVal = el("text", { x: HC, y: HC + 6, "text-anchor": "middle", class: "center-value" }, "–");
@@ -451,8 +471,13 @@ class EnergyRingCard extends HTMLElement {
         class: "line",
         opacity: 0.35,
       });
-      const rB = makeBubbles(rpid, roomColor);
-      lines.append(rline, rB.group);
+      const rB = makeHtmlBubble(
+        overlay,
+        rx - ca * RAD.ROOM_R, ry - sa * RAD.ROOM_R,
+        RAD.C + ca * RAD.HOUSE_R, RAD.C + sa * RAD.HOUSE_R,
+        roomColor,
+      );
+      lines.append(rline);
 
       // Raum-Kreis: Icon, Name, Summe W, Summe kWh
       const roomIcon = iconEl(rx, ry - 30, 18, room.icon, roomColor);
@@ -488,8 +513,13 @@ class EnergyRingCard extends HTMLElement {
           class: "line",
           opacity: 0.35,
         });
-        const dB = makeBubbles(dpid, color);
-        lines.append(dline, dB.group);
+        const dB = makeHtmlBubble(
+          overlay,
+          dx - cd * RAD.DEV_R, dy - sd * RAD.DEV_R,
+          rx + cd * RAD.ROOM_R, ry + sd * RAD.ROOM_R,
+          color,
+        );
+        lines.append(dline);
 
         const dIcon = iconEl(dx, dy - 13, 19, dev.icon, color);
         const val = el("text", { x: dx, y: dy + 14, "text-anchor": "middle", class: "value" }, "–");
@@ -547,7 +577,7 @@ class EnergyRingCard extends HTMLElement {
     });
 
     this._radial = { houseVal, houseKwh, rooms: radialRooms };
-    card.append(svg);
+    card.append(wrap);
     this.shadowRoot.replaceChildren(style, card);
     this._built = true;
     this._updateRadial();
@@ -633,7 +663,7 @@ class EnergyRingCard extends HTMLElement {
         ref.dB.group.style.display = active ? "" : "none";
         if (active) {
           const dur = Math.max(1.2, Math.min(4, 4 - Math.abs(w) / 500));
-          for (const m of ref.dB.motions) m.setAttribute("dur", `${dur}s`);
+          ref.dB.setDur(dur);
         }
         ref.dline.setAttribute("stroke-width", 2); // feste Linienstärke, nur die Blasengeschwindigkeit ändert sich
         ref.dline.setAttribute("opacity", active ? 0.9 : 0.35);
@@ -652,7 +682,7 @@ class EnergyRingCard extends HTMLElement {
       r.rB.group.style.display = rActive ? "" : "none";
       if (rActive) {
         const dur = Math.max(1.2, Math.min(4, 4 - Math.abs(roomW) / 500));
-        for (const m of r.rB.motions) m.setAttribute("dur", `${dur}s`);
+        r.rB.setDur(dur);
       }
       r.rline.setAttribute("opacity", rActive ? 0.9 : 0.35);
     }
