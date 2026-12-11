@@ -489,8 +489,9 @@ class EnergyRingCard extends HTMLElement {
           costY = kwhY + 14;
         } else if (sd < 0) {
           // oben: Kosten direkt über dem Kreis, kWh und Name eine Zeile höher
+          // Kostenzeile nur reservieren, wenn cost_entity gesetzt ist
           costY = dy - RAD.DEV_R - 6;
-          kwhY = costY - 14;
+          kwhY = dev.cost_entity ? costY - 14 : costY;
           nameBase = kwhY - 16 - (L - 1) * LH;
         } else {
           nameBase = dy + RAD.DEV_R + 16;
