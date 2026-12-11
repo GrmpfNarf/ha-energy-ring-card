@@ -13,6 +13,16 @@ const CENTER_R = 52;     // Radius des Mittelkreises
 const FLOW_MIN_W = 5;    // darunter keine Animation
 let flowSeq = 0;         // eindeutige IDs für die Linienpfade
 
+// Textbreite mit Cache: getComputedTextLength erzwingt ein Layout, also nur neu messen, wenn sich der Text ändert
+function textW(node) {
+  const t = node.textContent;
+  if (node._wT !== t) {
+    node._wT = t;
+    node._w = node.getComputedTextLength();
+  }
+  return node._w;
+}
+
 function el(tag, attrs = {}, text) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -285,7 +295,35 @@ class EnergyRingCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    this._update();
+    // HA liefert sehr häufig neue States; auf schwachen Geräten höchstens 1x pro Sekunde zeichnen
+    const now = Date.now();
+    if (!this._lastUpd || now - this._lastUpd >= 1000) {
+      this._lastUpd = now;
+      this._update();
+    } else if (!this._pending) {
+      this._pending = setTimeout(() => {
+        this._pending = null;
+        this._lastUpd = Date.now();
+        this._update();
+      }, 1000 - (now - this._lastUpd));
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._io) this._io.disconnect();
+    if (this._pending) clearTimeout(this._pending);
+  }
+
+  // Animationen pausieren, solange die Karte nicht sichtbar ist (spart CPU auf dem Pi)
+  _observe() {
+    if (this._io || !("IntersectionObserver" in window)) return;
+    this._io = new IntersectionObserver((entries) => {
+      const svg = this._svg;
+      if (!svg || !svg.pauseAnimations) return;
+      if (entries[0].isIntersecting) svg.unpauseAnimations();
+      else svg.pauseAnimations();
+    });
+    this._io.observe(this);
   }
 
   getCardSize() {
@@ -522,6 +560,8 @@ class EnergyRingCard extends HTMLElement {
     });
 
     this._radial = { houseVal, houseKwh, rooms: radialRooms };
+    this._svg = svg;
+    this._observe();
     card.append(svg);
     this.shadowRoot.replaceChildren(style, card);
     this._built = true;
@@ -573,9 +613,9 @@ class EnergyRingCard extends HTMLElement {
           // Blitz/€ stehen vor der kWh- bzw. Kostenzeile und zählen nur, wenn die Zeile sichtbar ist
           const ICON = 19;
           const hasKwh = ref.kwh.textContent !== "";
-          const wN = Math.max(...tspans.map((t) => t.getComputedTextLength()));
-          const wK = hasKwh ? ref.kwh.getComputedTextLength() + ICON : 0;
-          const wC = hasCost ? ref.cost.getComputedTextLength() + ICON : 0;
+          const wN = Math.max(...tspans.map((t) => textW(t)));
+          const wK = hasKwh ? textW(ref.kwh) + ICON : 0;
+          const wC = hasCost ? ref.costextW(t) + ICON : 0;
           const x0 = ref.blockX(Math.max(wN, wK, wC));
           tspans.forEach((t) => t.setAttribute("x", x0));
           ref.kwh.setAttribute("x", x0 + ICON);
@@ -583,7 +623,7 @@ class EnergyRingCard extends HTMLElement {
           ref.kx = x0 + ICON;
         }
         if (hasCost) {
-          const wC = ref.cost.getComputedTextLength();
+          const wC = ref.costextW(t);
           const ebx = ref.anchor === "start" ? ref.kx - 12 : ref.anchor === "end" ? ref.kx - wC - 12 : ref.kx - wC / 2 - 12;
           ref.costIcon.setAttribute("transform", `translate(${ebx - 7.2}, ${ref.costY - 4 - 7.2}) scale(0.6)`);
         }
@@ -598,7 +638,7 @@ class EnergyRingCard extends HTMLElement {
         const hasKwh = ref.kwh.textContent !== "";
         ref.bolt.style.display = hasKwh ? "" : "none";
         if (hasKwh) {
-          const tw = ref.kwh.getComputedTextLength();
+          const tw = textW(ref.kwh);
           const bx = ref.anchor === "start" ? ref.kx - 12 : ref.anchor === "end" ? ref.kx - tw - 12 : ref.kx - tw / 2 - 12;
           ref.bolt.setAttribute("transform", `translate(${bx - 7.2}, ${ref.ky - 4 - 7.2}) scale(0.6)`);
         }
@@ -791,7 +831,7 @@ class EnergyRingCard extends HTMLElement {
         const hasKwh = ref.kwh.textContent !== "";
         ref.bolt.style.display = hasKwh ? "" : "none";
         if (hasKwh) {
-          const tw = ref.kwh.getComputedTextLength();
+          const tw = textW(ref.kwh);
           const bx = ref.x - tw / 2 - 12;
           ref.bolt.setAttribute("transform", `translate(${bx - 7.2}, ${ref.kwhY - 4 - 7.2}) scale(0.6)`);
         }
