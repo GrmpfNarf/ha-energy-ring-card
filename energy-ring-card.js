@@ -250,7 +250,7 @@ const RAD = { V: 1200, C: 600, HOUSE_R: 84, ROOM_DIST: 300, ROOM_R: 64, DEV_DIST
 // Zwei Blasen, die entlang eines Pfads (id) laufen
 function makeBubbles(pid, color) {
   const group = el("g", { style: "display:none" });
-  const motions = [0, 1].map((k) => {
+  const motions = [0].map((k) => {
     const c = el("circle", { r: 3.5, fill: color });
     const m = el("animateMotion", { dur: "2.5s", repeatCount: "indefinite", begin: `${-k * 1.25}s` });
     m.append(el("mpath", { href: `#${pid}` }));
@@ -753,7 +753,7 @@ class EnergyRingCard extends HTMLElement {
 
         // Blasen laufen entlang der Linie; zwei Blasen versetzt
         const bubbles = el("g", { style: "display:none" });
-        const motions = [0, 1].map((k) => {
+        const motions = [0].map((k) => {
           const c = el("circle", { r: 3.5, fill: color });
           const m = el("animateMotion", { dur: "2.5s", repeatCount: "indefinite", begin: `${-k * 1.25}s` });
           m.append(el("mpath", { href: `#${pid}` }));
