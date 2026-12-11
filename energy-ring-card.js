@@ -615,7 +615,7 @@ class EnergyRingCard extends HTMLElement {
           const hasKwh = ref.kwh.textContent !== "";
           const wN = Math.max(...tspans.map((t) => textW(t)));
           const wK = hasKwh ? textW(ref.kwh) + ICON : 0;
-          const wC = hasCost ? ref.costextW(t) + ICON : 0;
+          const wC = hasCost ? textW(ref.cost) + ICON : 0;
           const x0 = ref.blockX(Math.max(wN, wK, wC));
           tspans.forEach((t) => t.setAttribute("x", x0));
           ref.kwh.setAttribute("x", x0 + ICON);
@@ -623,7 +623,7 @@ class EnergyRingCard extends HTMLElement {
           ref.kx = x0 + ICON;
         }
         if (hasCost) {
-          const wC = ref.costextW(t);
+          const wC = textW(ref.cost);
           const ebx = ref.anchor === "start" ? ref.kx - 12 : ref.anchor === "end" ? ref.kx - wC - 12 : ref.kx - wC / 2 - 12;
           ref.costIcon.setAttribute("transform", `translate(${ebx - 7.2}, ${ref.costY - 4 - 7.2}) scale(0.6)`);
         }
