@@ -635,7 +635,7 @@ class EnergyRingCard extends HTMLElement {
           const dur = Math.max(1.2, Math.min(4, 4 - Math.abs(w) / 500));
           for (const m of ref.dB.motions) m.setAttribute("dur", `${dur}s`);
         }
-        ref.dline.setAttribute("stroke-width", w === null ? 2 : Math.min(8, 2 + Math.abs(w) / 300));
+        ref.dline.setAttribute("stroke-width", 2); // feste Linienstärke, nur die Blasengeschwindigkeit ändert sich
         ref.dline.setAttribute("opacity", active ? 0.9 : 0.35);
       }
 
@@ -831,7 +831,7 @@ class EnergyRingCard extends HTMLElement {
           for (const m of ref.motions) m.setAttribute("dur", `${dur}s`);
         }
         ref.line.setAttribute("class", "line");
-        ref.line.setAttribute("stroke-width", w === null ? 2 : Math.min(8, 2 + Math.abs(w) / 300));
+        ref.line.setAttribute("stroke-width", 2);
         ref.line.setAttribute("opacity", active ? 0.9 : 0.35);
       }
     }
