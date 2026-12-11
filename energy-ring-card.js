@@ -310,20 +310,7 @@ class EnergyRingCard extends HTMLElement {
   }
 
   disconnectedCallback() {
-    if (this._io) this._io.disconnect();
     if (this._pending) clearTimeout(this._pending);
-  }
-
-  // Animationen pausieren, solange die Karte nicht sichtbar ist (spart CPU auf dem Pi)
-  _observe() {
-    if (this._io || !("IntersectionObserver" in window)) return;
-    this._io = new IntersectionObserver((entries) => {
-      const svg = this._svg;
-      if (!svg || !svg.pauseAnimations) return;
-      if (entries[0].isIntersecting) svg.unpauseAnimations();
-      else svg.pauseAnimations();
-    });
-    this._io.observe(this);
   }
 
   getCardSize() {
@@ -560,8 +547,6 @@ class EnergyRingCard extends HTMLElement {
     });
 
     this._radial = { houseVal, houseKwh, rooms: radialRooms };
-    this._svg = svg;
-    this._observe();
     card.append(svg);
     this.shadowRoot.replaceChildren(style, card);
     this._built = true;
