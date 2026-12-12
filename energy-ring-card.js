@@ -411,7 +411,7 @@ class EnergyRingCard extends HTMLElement {
       :host { display: block; }
       ha-card { padding: 12px; }
       .title { font-size: 1.1em; font-weight: 500; margin-bottom: 4px; }
-      svg { width: 100%; height: auto; }
+      svg { display: block; width: 100%; height: auto; }
       .label { font: 14px sans-serif; fill: var(--primary-text-color, #222); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .value { font: bold 17px sans-serif; fill: var(--primary-text-color, #222); }
       .room-value { font: bold 16px sans-serif; fill: var(--primary-text-color, #222); }
@@ -707,7 +707,7 @@ class EnergyRingCard extends HTMLElement {
       :host { display: block; }
       ha-card { padding: 12px; }
       .title { font-size: 1.1em; font-weight: 500; margin-bottom: 4px; }
-      svg { width: 100%; height: auto; }
+      svg { display: block; width: 100%; height: auto; }
       .room-title { font: bold 16px sans-serif; fill: var(--primary-text-color, #222); }
       .label { font: 12px sans-serif; fill: var(--primary-text-color, #222); }
       .value { font: bold 13px sans-serif; fill: var(--primary-text-color, #222); }
