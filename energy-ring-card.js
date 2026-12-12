@@ -13,6 +13,16 @@ const CENTER_R = 52;     // Radius des Mittelkreises
 const FLOW_MIN_W = 5;    // darunter keine Animation
 let flowSeq = 0;         // eindeutige IDs für die Linienpfade
 
+// Textbreite mit Cache: getComputedTextLength erzwingt ein Layout, also nur neu messen, wenn sich der Text ändert
+function textW(node) {
+  const t = node.textContent;
+  if (node._wT !== t) {
+    node._wT = t;
+    node._w = node.getComputedTextLength();
+  }
+  return node._w;
+}
+
 function el(tag, attrs = {}, text) {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
@@ -109,6 +119,13 @@ function boltEl(x, y) {
   }));
   return g;
 }
+// Euro-Zeichen (MDI currency-eur) vor dem Kostenwert, schwarz/Theme-Farbe wie der Blitz
+const EUR_D = "M15 18.5C12.5 18.5 10.32 17.08 9.24 15H15L16 13H8.58C8.53 12.67 8.5 12.34 8.5 12S8.53 11.33 8.58 11H15L16 9H9.24C10.32 6.92 12.5 5.5 15 5.5C16.61 5.5 18.09 6.09 19.23 7.07L21 5.3C19.41 3.87 17.3 3 15 3C11.08 3 7.76 5.5 6.5 9H3L2 11H6.06C6 11.33 6 11.66 6 12S6 12.67 6.06 13H3L2 15H6.5C7.76 18.5 11.08 21 15 21C17.31 21 19.41 20.13 21 18.7L19.22 16.93C18.09 17.91 16.62 18.5 15 18.5Z";
+function eurEl() {
+  const g = el("g", { style: "display:none" });
+  g.append(el("path", { d: EUR_D, style: "fill: var(--primary-text-color, #000);" }));
+  return g;
+}
 // Für Gas (m³) statt des Blitzes: Flamme aus der Icon-Tabelle
 const FIRE_D = ICON_PATHS["mdi:fire"];
 
@@ -188,25 +205,32 @@ function layoutRoomDevices(rx, ry, a, nd, maxT) {
   return pts;
 }
 
-// Gerätenamen umbrechen: max. ~11 Zeichen je Zeile, lange Wörter mit Bindestrich trennen, max. 3 Zeilen
+// Gerätenamen umbrechen: Umbruch nur nach "-" (immer) und nach Leerzeichen (wenn die Zeile über max. Zeichen käme).
+// Wörter werden nie mitten im Wort getrennt, auch wenn sie länger als max sind. Max. 3 Zeilen.
 function wrapLabel(text, max = 13) {
+  // Tokens: [Text, Trenner davor] – Trenner ist " " nach Leerzeichen, "" nach einem "-"
+  const tokens = [];
+  text.split(" ").forEach((word, wi) => {
+    const parts = word.split(/(?<=-)/).filter((s) => s.length > 0);
+    parts.forEach((part, pi) => {
+      const sep = pi === 0 ? (wi === 0 ? "" : " ") : "";
+      tokens.push({ text: part, sep, hyphenBreak: pi > 0 });
+    });
+  });
   const lines = [];
   let cur = "";
-  for (let w of text.split(" ")) {
-    while (w.length > max) {
-      if (cur) {
-        lines.push(cur);
-        cur = "";
-      }
-      lines.push(w.slice(0, max - 1) + "-");
-      w = w.slice(max - 1);
-    }
-    const cand = cur ? `${cur} ${w}` : w;
-    if (cand.length <= max) {
-      cur = cand;
+  for (const t of tokens) {
+    if (cur === "") {
+      cur = t.text;
+    } else if (t.hyphenBreak) {
+      // Nach einem "-" immer umbrechen
+      lines.push(cur);
+      cur = t.text;
+    } else if ((cur + t.sep + t.text).length <= max) {
+      cur += t.sep + t.text;
     } else {
       lines.push(cur);
-      cur = w;
+      cur = t.text;
     }
   }
   if (cur) lines.push(cur);
@@ -223,18 +247,28 @@ function multiText(lines, x, y0, lh, anchor, cls) {
 // Radiale Ansicht (Haus -> Räume -> Geräte)
 const RAD = { V: 1200, C: 600, HOUSE_R: 84, ROOM_DIST: 300, ROOM_R: 64, DEV_DIST: 124, DEV_R: 30 };
 
-// Zwei Blasen, die entlang eines Pfads (id) laufen
-function makeBubbles(pid, color) {
-  const group = el("g", { style: "display:none" });
-  const motions = [0, 1].map((k) => {
-    const c = el("circle", { r: 3.5, fill: color });
-    const m = el("animateMotion", { dur: "2.5s", repeatCount: "indefinite", begin: `${-k * 1.25}s` });
-    m.append(el("mpath", { href: `#${pid}` }));
-    c.append(m);
-    group.append(c);
-    return m;
-  });
-  return { group, motions };
+// Blase als HTML-Element in einer Overlay-Ebene über dem SVG: Bewegung per CSS-transform (GPU/Compositor),
+// das SVG wird dabei nicht neu gezeichnet. Start- und Endpunkt in SVG-Koordinaten (viewBox RAD.V).
+function makeHtmlBubble(overlay, ax, ay, bx, by, color) {
+  const bub = document.createElement("div");
+  bub.className = "bub";
+  bub.style.setProperty("--tx", `${(((bx - ax) / RAD.V) * 100).toFixed(3)}%`);
+  bub.style.setProperty("--ty", `${(((by - ay) / RAD.V) * 100).toFixed(3)}%`);
+  bub.style.animationDuration = "2.5s";
+  bub.style.display = "none";
+  const dot = document.createElement("div");
+  dot.className = "dot";
+  dot.style.left = `${((ax / RAD.V) * 100).toFixed(3)}%`;
+  dot.style.top = `${((ay / RAD.V) * 100).toFixed(3)}%`;
+  dot.style.background = color;
+  bub.append(dot);
+  overlay.append(bub);
+  return {
+    group: bub,
+    setDur(dur) {
+      bub.style.animationDuration = `${dur}s`;
+    },
+  };
 }
 
 class EnergyRingCard extends HTMLElement {
@@ -271,7 +305,22 @@ class EnergyRingCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    this._update();
+    // HA liefert sehr häufig neue States; auf schwachen Geräten höchstens 1x pro Sekunde zeichnen
+    const now = Date.now();
+    if (!this._lastUpd || now - this._lastUpd >= 1000) {
+      this._lastUpd = now;
+      this._update();
+    } else if (!this._pending) {
+      this._pending = setTimeout(() => {
+        this._pending = null;
+        this._lastUpd = Date.now();
+        this._update();
+      }, 1000 - (now - this._lastUpd));
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._pending) clearTimeout(this._pending);
   }
 
   getCardSize() {
@@ -288,7 +337,10 @@ class EnergyRingCard extends HTMLElement {
   _allKwhIds() {
     const ids = [];
     for (const room of this._config.rooms) {
-      for (const dev of room.devices) if (dev.kwh_entity) ids.push(dev.kwh_entity);
+      for (const dev of room.devices) {
+        if (dev.kwh_entity) ids.push(dev.kwh_entity);
+        if (dev.cost_entity) ids.push(dev.cost_entity);
+      }
     }
     if (this._config.house?.kwh_entity) ids.push(this._config.house.kwh_entity);
     return [...new Set(ids)];
@@ -359,13 +411,18 @@ class EnergyRingCard extends HTMLElement {
       :host { display: block; }
       ha-card { padding: 12px; }
       .title { font-size: 1.1em; font-weight: 500; margin-bottom: 4px; }
-      svg { width: 100%; height: auto; }
+      svg { display: block; width: 100%; height: auto; }
       .label { font: 14px sans-serif; fill: var(--primary-text-color, #222); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .value { font: bold 17px sans-serif; fill: var(--primary-text-color, #222); }
       .room-value { font: bold 16px sans-serif; fill: var(--primary-text-color, #222); }
       .sub { font: 13px sans-serif; fill: var(--secondary-text-color, #666); paint-order: stroke; stroke: var(--card-background-color, #1c1c1c); stroke-width: 4px; stroke-linejoin: round; }
       .center-value { font: bold 20px sans-serif; fill: var(--primary-text-color, #222); }
       .line { stroke-linecap: round; fill: none; }
+      .wrap { position: relative; }
+      .overlay { position: absolute; inset: 0; pointer-events: none; }
+      .bub { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; animation: eflow var(--dur, 2.5s) linear infinite; }
+      .dot { position: absolute; width: 0.6%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%); }
+      @keyframes eflow { from { transform: translate(0, 0); } to { transform: translate(var(--tx), var(--ty)); } }
     `;
 
     const card = document.createElement("ha-card");
@@ -379,6 +436,11 @@ class EnergyRingCard extends HTMLElement {
     const lines = el("g");
     const nodes = el("g");
     svg.append(lines, nodes);
+    const overlay = document.createElement("div");
+    overlay.className = "overlay";
+    const wrap = document.createElement("div");
+    wrap.className = "wrap";
+    wrap.append(svg, overlay);
 
     // Haus in der Mitte: Summe aller W-Geräte und Tageszähler
     const houseVal = el("text", { x: HC, y: HC + 6, "text-anchor": "middle", class: "center-value" }, "–");
@@ -409,8 +471,13 @@ class EnergyRingCard extends HTMLElement {
         class: "line",
         opacity: 0.35,
       });
-      const rB = makeBubbles(rpid, roomColor);
-      lines.append(rline, rB.group);
+      const rB = makeHtmlBubble(
+        overlay,
+        rx - ca * RAD.ROOM_R, ry - sa * RAD.ROOM_R,
+        RAD.C + ca * RAD.HOUSE_R, RAD.C + sa * RAD.HOUSE_R,
+        roomColor,
+      );
+      lines.append(rline);
 
       // Raum-Kreis: Icon, Name, Summe W, Summe kWh
       const roomIcon = iconEl(rx, ry - 30, 18, room.icon, roomColor);
@@ -446,35 +513,52 @@ class EnergyRingCard extends HTMLElement {
           class: "line",
           opacity: 0.35,
         });
-        const dB = makeBubbles(dpid, color);
-        lines.append(dline, dB.group);
+        const dB = makeHtmlBubble(
+          overlay,
+          dx - cd * RAD.DEV_R, dy - sd * RAD.DEV_R,
+          rx + cd * RAD.ROOM_R, ry + sd * RAD.ROOM_R,
+          color,
+        );
+        lines.append(dline);
 
-        const dIcon = iconEl(dx, dy - 10, 19, dev.icon, color);
-        const val = el("text", { x: dx, y: dy + 10, "text-anchor": "middle", class: "value" }, "–");
+        const dIcon = iconEl(dx, dy - 13, 19, dev.icon, color);
+        const val = el("text", { x: dx, y: dy + 14, "text-anchor": "middle", class: "value" }, "–");
         // Name und kWh außen; Reihenfolge abhängig von der Richtung (oben: Name oben, unten: Name nahe am Kreis)
         // Beschriftung: seitlich (|cos| >= 0.5) links/rechts am Kreisrand, sonst mittig oben/unten
         const side = Math.abs(cd) >= 0.85;
-        const anchor = side ? (cd > 0 ? "start" : "end") : "middle";
+        // Alle Labels linksbündig (start); die Startposition setzt _updateRadial anhand der Blockbreite:
+        // links vom Kreis: rechte Kante am Kreis; oben/unten/rechts: Block mittig über dem Kreis
+        const leftSide = side && cd < 0;
+        const anchor = "start";
+        const blockX = leftSide ? (W) => px - W : side ? null : (W) => dx - W / 2;
         const px = side ? dx + Math.sign(cd) * (RAD.DEV_R + 23) : dx;
         let nameBase;
         let kwhY;
+        let costY;
         const nameLines = wrapLabel(dev.name || dev.entity);
         const LH = 14;
         const L = nameLines.length;
         if (side) {
           nameBase = dy - 2 - (L - 1) * LH;
           kwhY = dy + 14;
+          costY = kwhY + 14;
         } else if (sd < 0) {
-          kwhY = dy - RAD.DEV_R - 6;
-          nameBase = dy - RAD.DEV_R - 22 - (L - 1) * LH;
+          // oben: Kosten direkt über dem Kreis, kWh und Name eine Zeile höher
+          // Kostenzeile nur reservieren, wenn cost_entity gesetzt ist
+          costY = dy - RAD.DEV_R - 6;
+          kwhY = dev.cost_entity ? costY - 14 : costY;
+          nameBase = kwhY - 16 - (L - 1) * LH;
         } else {
           nameBase = dy + RAD.DEV_R + 16;
           kwhY = nameBase + (L - 1) * LH + 16;
+          costY = kwhY + 14;
         }
         const nameX = side ? (cd > 0 ? px - 19 : px) : dx;
         const kwhX = side ? px : dx + 9;
         const name = multiText(nameLines, nameX, nameBase, LH, anchor, "label");
         const kwh = el("text", { x: kwhX, y: kwhY, "text-anchor": anchor, class: "sub" }, "");
+        const cost = el("text", { x: kwhX, y: costY, "text-anchor": anchor, class: "sub" }, "");
+        const costIcon = eurEl();
         const bolt = boltEl(0, 0);
         nodes.append(
           el("circle", { cx: dx, cy: dy, r: RAD.DEV_R, fill: "none", stroke: color, "stroke-width": 3 }),
@@ -482,16 +566,18 @@ class EnergyRingCard extends HTMLElement {
           val,
           name,
           kwh,
+          cost,
           bolt,
+          costIcon,
         );
-        return { cfg: dev, dline, dB, val, kwh, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
+        return { cfg: dev, dline, dB, val, kwh, cost, costIcon, costY, nameEl: name, blockX, px, bolt, boltPath: bolt.firstChild, anchor, kx: kwhX, ky: kwhY };
       });
 
       return { room, rline, rB, roomVal, roomKwh, devices };
     });
 
     this._radial = { houseVal, houseKwh, rooms: radialRooms };
-    card.append(svg);
+    card.append(wrap);
     this.shadowRoot.replaceChildren(style, card);
     this._built = true;
     this._updateRadial();
@@ -532,6 +618,30 @@ class EnergyRingCard extends HTMLElement {
         const kv = this._periodKwh(hass, ref.cfg.kwh_entity);
         const ku = this._kwhUnit(hass, ref.cfg.kwh_entity);
         ref.kwh.textContent = kwhText(kv, ku);
+        const cv = this._periodKwh(hass, ref.cfg.cost_entity);
+        ref.cost.textContent = cv === null ? "" : cv.toFixed(2);
+        const hasCost = ref.cost.textContent !== "";
+        ref.costIcon.style.display = hasCost ? "" : "none";
+        if (ref.blockX) {
+          // Linksbündig: alle Zeilen beginnen am selben x, die Blockbreite bestimmt die Startposition
+          const tspans = [...ref.nameEl.querySelectorAll("tspan")];
+          // Blitz/€ stehen vor der kWh- bzw. Kostenzeile und zählen nur, wenn die Zeile sichtbar ist
+          const ICON = 19;
+          const hasKwh = ref.kwh.textContent !== "";
+          const wN = Math.max(...tspans.map((t) => textW(t)));
+          const wK = hasKwh ? textW(ref.kwh) + ICON : 0;
+          const wC = hasCost ? textW(ref.cost) + ICON : 0;
+          const x0 = ref.blockX(Math.max(wN, wK, wC));
+          tspans.forEach((t) => t.setAttribute("x", x0));
+          ref.kwh.setAttribute("x", x0 + ICON);
+          ref.cost.setAttribute("x", x0 + ICON);
+          ref.kx = x0 + ICON;
+        }
+        if (hasCost) {
+          const wC = textW(ref.cost);
+          const ebx = ref.anchor === "start" ? ref.kx - 12 : ref.anchor === "end" ? ref.kx - wC - 12 : ref.kx - wC / 2 - 12;
+          ref.costIcon.setAttribute("transform", `translate(${ebx - 7.2}, ${ref.costY - 4 - 7.2}) scale(0.6)`);
+        }
         if (kv !== null && ku === "kWh") roomK = (roomK ?? 0) + kv;
         else if (kv !== null) {
           roomKOther = (roomKOther ?? 0) + kv;
@@ -543,7 +653,7 @@ class EnergyRingCard extends HTMLElement {
         const hasKwh = ref.kwh.textContent !== "";
         ref.bolt.style.display = hasKwh ? "" : "none";
         if (hasKwh) {
-          const tw = ref.kwh.getComputedTextLength();
+          const tw = textW(ref.kwh);
           const bx = ref.anchor === "start" ? ref.kx - 12 : ref.anchor === "end" ? ref.kx - tw - 12 : ref.kx - tw / 2 - 12;
           ref.bolt.setAttribute("transform", `translate(${bx - 7.2}, ${ref.ky - 4 - 7.2}) scale(0.6)`);
         }
@@ -553,9 +663,9 @@ class EnergyRingCard extends HTMLElement {
         ref.dB.group.style.display = active ? "" : "none";
         if (active) {
           const dur = Math.max(1.2, Math.min(4, 4 - Math.abs(w) / 500));
-          for (const m of ref.dB.motions) m.setAttribute("dur", `${dur}s`);
+          ref.dB.setDur(dur);
         }
-        ref.dline.setAttribute("stroke-width", w === null ? 2 : Math.min(8, 2 + Math.abs(w) / 300));
+        ref.dline.setAttribute("stroke-width", 2); // feste Linienstärke, nur die Blasengeschwindigkeit ändert sich
         ref.dline.setAttribute("opacity", active ? 0.9 : 0.35);
       }
 
@@ -572,7 +682,7 @@ class EnergyRingCard extends HTMLElement {
       r.rB.group.style.display = rActive ? "" : "none";
       if (rActive) {
         const dur = Math.max(1.2, Math.min(4, 4 - Math.abs(roomW) / 500));
-        for (const m of r.rB.motions) m.setAttribute("dur", `${dur}s`);
+        r.rB.setDur(dur);
       }
       r.rline.setAttribute("opacity", rActive ? 0.9 : 0.35);
     }
@@ -597,7 +707,7 @@ class EnergyRingCard extends HTMLElement {
       :host { display: block; }
       ha-card { padding: 12px; }
       .title { font-size: 1.1em; font-weight: 500; margin-bottom: 4px; }
-      svg { width: 100%; height: auto; }
+      svg { display: block; width: 100%; height: auto; }
       .room-title { font: bold 16px sans-serif; fill: var(--primary-text-color, #222); }
       .label { font: 12px sans-serif; fill: var(--primary-text-color, #222); }
       .value { font: bold 13px sans-serif; fill: var(--primary-text-color, #222); }
@@ -658,7 +768,7 @@ class EnergyRingCard extends HTMLElement {
 
         // Blasen laufen entlang der Linie; zwei Blasen versetzt
         const bubbles = el("g", { style: "display:none" });
-        const motions = [0, 1].map((k) => {
+        const motions = [0].map((k) => {
           const c = el("circle", { r: 3.5, fill: color });
           const m = el("animateMotion", { dur: "2.5s", repeatCount: "indefinite", begin: `${-k * 1.25}s` });
           m.append(el("mpath", { href: `#${pid}` }));
@@ -736,7 +846,7 @@ class EnergyRingCard extends HTMLElement {
         const hasKwh = ref.kwh.textContent !== "";
         ref.bolt.style.display = hasKwh ? "" : "none";
         if (hasKwh) {
-          const tw = ref.kwh.getComputedTextLength();
+          const tw = textW(ref.kwh);
           const bx = ref.x - tw / 2 - 12;
           ref.bolt.setAttribute("transform", `translate(${bx - 7.2}, ${ref.kwhY - 4 - 7.2}) scale(0.6)`);
         }
@@ -751,7 +861,7 @@ class EnergyRingCard extends HTMLElement {
           for (const m of ref.motions) m.setAttribute("dur", `${dur}s`);
         }
         ref.line.setAttribute("class", "line");
-        ref.line.setAttribute("stroke-width", w === null ? 2 : Math.min(8, 2 + Math.abs(w) / 300));
+        ref.line.setAttribute("stroke-width", 2);
         ref.line.setAttribute("opacity", active ? 0.9 : 0.35);
       }
     }
