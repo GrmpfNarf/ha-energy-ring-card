@@ -386,14 +386,18 @@ class EnergyRingCard extends HTMLElement {
         } catch (err) {
           // Sammelabfrage fehlgeschlagen: einzeln abfragen, fehlerhafte IDs merken
           res = {};
+          const failed = [];
           for (const id of ids) {
             try {
               Object.assign(res, await query([id]));
             } catch (e) {
-              this._bad.set(id, Date.now());
+              failed.push(id);
               console.warn("energy-ring-card: Statistik fehlt für", id, e);
             }
           }
+          // Scheitern alle Abfragen, liegt es am Server (z. B. Recorder-DB), nicht an den IDs: nichts merken, später erneut
+          if (failed.length === ids.length) throw new Error("alle Statistik-Abfragen fehlgeschlagen");
+          for (const id of failed) this._bad.set(id, Date.now());
         }
       }
       const stats = {};
