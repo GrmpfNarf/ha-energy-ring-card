@@ -349,8 +349,16 @@ class EnergyRingCard extends HTMLElement {
   async _fetchStats() {
     if (this._fetching || !this._hass) return;
     const cfg = this._config;
-    const ids = this._allKwhIds();
-    if (ids.length === 0) return;
+    const allIds = this._allKwhIds();
+    if (allIds.length === 0) return;
+
+    // Fehlerhafte IDs (z. B. ohne Statistik) werden 30 Minuten übersprungen, damit sie nicht alle Werte kosten
+    const now0 = new Date();
+    if (!this._bad) this._bad = new Map();
+    const ids = allIds.filter((id) => {
+      const t = this._bad.get(id);
+      return !t || now0.getTime() - t > 30 * 60 * 1000;
+    });
 
     const now = new Date();
     const rolling = cfg.kwh_window === "24h";
@@ -359,20 +367,39 @@ class EnergyRingCard extends HTMLElement {
       ? new Date(now.getTime() - 24 * 3600 * 1000)
       : new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
-    this._fetching = true;
-    try {
-      const res = await this._hass.callWS({
+    const query = (idList) =>
+      this._hass.callWS({
         type: "recorder/statistics_during_period",
         start_time: start.toISOString(),
         end_time: now.toISOString(),
-        statistic_ids: ids,
+        statistic_ids: idList,
         period: rolling ? "hour" : "day",
         types: ["change"],
       });
+
+    this._fetching = true;
+    try {
+      let res = {};
+      if (ids.length > 0) {
+        try {
+          res = await query(ids);
+        } catch (err) {
+          // Sammelabfrage fehlgeschlagen: einzeln abfragen, fehlerhafte IDs merken
+          res = {};
+          for (const id of ids) {
+            try {
+              Object.assign(res, await query([id]));
+            } catch (e) {
+              this._bad.set(id, Date.now());
+              console.warn("energy-ring-card: Statistik fehlt für", id, e);
+            }
+          }
+        }
+      }
       const stats = {};
       for (const id of ids) {
-        const rows = res[id] || [];
-        stats[id] = rows.reduce((acc, r) => acc + (r.change || 0), 0);
+        if (!(id in res)) continue;
+        stats[id] = (res[id] || []).reduce((acc, r) => acc + (r.change || 0), 0);
       }
       this._stats = stats;
       this._statsAt = now.getTime();
